@@ -1,0 +1,185 @@
+---
+title: "Aniwaffle Text-to-Speech"
+sidebarTitle: "Aniwaffle"
+description: "AniwaffleTTSService streams Waffle anime voices as TTS over WebSocket, with inline emotion, delivery and sound tags, and stereo output."
+---
+
+import { CommunityMaintained } from "/snippets/community-maintained.mdx";
+
+<CommunityMaintained
+  maintainer="Aniwaffle"
+  maintainerUrl="https://github.com/NaryaAI"
+  repo="https://github.com/NaryaAI/pipecat-aniwaffle"
+/>
+
+## Overview
+
+`AniwaffleTTSService` streams speech from [Aniwaffle](https://aniwaffle.com)'s
+Waffle models over WebSocket. Waffle voices follow inline tags such as
+`<happy>…</happy>`, `<whispering>…</whispering>` and `[laughing]`, and Waffle
+Stereo places the voice in the stereo field. For a walkthrough of TTS in a
+pipeline, see [Text-to-Speech](/pipecat/learn/text-to-speech).
+
+<CardGroup cols={2}>
+  <Card
+    title="Source Repository"
+    icon="github"
+    href="https://github.com/NaryaAI/pipecat-aniwaffle"
+  >
+    Source code, a runnable voice agent example, changelog, and issues
+  </Card>
+  <Card
+    title="Aniwaffle Documentation"
+    icon="book"
+    href="https://aniwaffle.com/docs"
+  >
+    Voices, models, tags, and the streaming API
+  </Card>
+</CardGroup>
+
+## Installation
+
+This is a community-maintained package distributed separately from `pipecat-ai`:
+
+```bash
+uv add pipecat-aniwaffle
+```
+
+## Prerequisites
+
+Create an API key under [API keys](https://aniwaffle.com/app/keys) in Aniwaffle
+Studio.
+
+### Required Environment Variables
+
+- `ANIWAFFLE_API_KEY`: Your Aniwaffle API key.
+
+## Configuration
+
+```python
+from pipecat_aniwaffle import AniwaffleTTSService
+```
+
+<ParamField path="api_key" type="str" required>
+  Aniwaffle API key. Raises `ValueError` when empty.
+</ParamField>
+
+<ParamField path="base_url" type="str" default="wss://aniwaffle.com">
+  Aniwaffle host. An `https://` URL is converted to `wss://`.
+</ParamField>
+
+<ParamField
+  path="settings"
+  type="AniwaffleTTSService.Settings | None"
+  default="None"
+>
+  Runtime-configurable settings. See [Settings](#settings).
+</ParamField>
+
+### Settings
+
+| Parameter  | Type                      | Default                | Description                                                                                |
+| ---------- | ------------------------- | ---------------------- | ------------------------------------------------------------------------------------------ |
+| `model`    | `str \| None`             | `"waffle:0.1-preview"` | Waffle model ID. See [Aniwaffle models](https://aniwaffle.com/docs/models).                |
+| `voice`    | `str \| None`             | `"builtin_voice_062"`  | Voice ID from [`GET /v1/voices`](https://aniwaffle.com/docs/api-voices). Defaults to Nagi. |
+| `language` | `Language \| str \| None` | `None`                 | Guides Pipecat's sentence splitting. It is not sent to Aniwaffle.                          |
+
+Use a [`TTSUpdateSettingsFrame`](/pipecat/fundamentals/service-settings) to
+change settings during a conversation. A change applies from the next reply.
+
+## Usage
+
+### Add Aniwaffle to a Voice Pipeline
+
+Place the service after your LLM and before the transport output, and set the
+pipeline's output rate to 48 kHz, the highest rate Aniwaffle streams:
+
+```python
+import os
+
+from pipecat.pipeline.pipeline import Pipeline
+from pipecat.pipeline.worker import PipelineParams, PipelineWorker
+from pipecat_aniwaffle import AniwaffleTTSService
+
+tts = AniwaffleTTSService(
+    api_key=os.getenv("ANIWAFFLE_API_KEY"),
+    settings=AniwaffleTTSService.Settings(voice="builtin_voice_062"),
+)
+
+pipeline = Pipeline(
+    [
+        transport.input(),
+        stt,
+        user_aggregator,
+        llm,
+        tts,
+        transport.output(),
+        assistant_aggregator,
+    ]
+)
+worker = PipelineWorker(pipeline, params=PipelineParams(audio_out_sample_rate=48000))
+```
+
+For a complete runnable example, follow the
+[foundational example](https://github.com/NaryaAI/pipecat-aniwaffle/blob/main/examples/foundational.py)
+and its instructions in the package README.
+
+### Direct the Voice with Tags
+
+Ask the LLM to write Aniwaffle's tags in its replies, for example in the system
+prompt. The service speaks them as written:
+
+```text
+<happy>So good to see you!</happy> [laughing] <happy><whispering>I have a secret.</whispering></happy>
+```
+
+See [Emotion and sound tags](https://aniwaffle.com/docs/emotion-tags) for the
+tags and how they nest.
+
+### Use Waffle Stereo
+
+Waffle Stereo produces two-channel audio, so set `audio_out_channels=2` in your
+transport's params:
+
+```python
+from pipecat.transports.base_transport import TransportParams
+
+params = TransportParams(audio_out_enabled=True, audio_out_channels=2)
+
+tts = AniwaffleTTSService(
+    api_key=os.getenv("ANIWAFFLE_API_KEY"),
+    settings=AniwaffleTTSService.Settings(model="waffle:0.1-stereo-preview"),
+)
+```
+
+Position tags such as `<left:near>…</left:near>` place the voice. See
+[Stereo and positioning](https://aniwaffle.com/docs/stereo).
+
+## Notes
+
+- **Sample rate**: The service requests the pipeline's output rate when it is
+  24000, 44100 or 48000 Hz, and 48 kHz otherwise, which Pipecat resamples.
+  Waffle Stereo requires one of those three rates.
+- **Sentence aggregation**: Text is always aggregated into sentences, and a
+  sentence is never split inside a paired tag such as `<happy>…</happy>`.
+  `TextAggregationMode.TOKEN` is ignored with a warning.
+- **Tag cleanup**: Before sending a sentence, the service removes markup
+  Aniwaffle would reject, such as unknown tags or unclosed spans, so the words
+  are still spoken. It also removes Markdown emphasis, code and heading
+  markers.
+- **Connection**: Each reply's connection opens when the reply starts, while
+  the LLM writes its first sentence.
+- **Text limits**: Each reply is one Aniwaffle request, so the reply's text,
+  tags included, counts toward Aniwaffle's per-request limit. See
+  [Stream speech](https://aniwaffle.com/docs/api-tts-stream).
+- **Interruptions**: An interruption ends the interrupted reply's request.
+- **Errors**: An Aniwaffle error pushes an `ErrorFrame` with the error's code.
+  `unauthorized`, `api_key_disabled`, `invalid_voice`,
+  `unsupported_output_format`, `capability_disabled` and
+  `organization_suspended` mark the service unusable. Other errors end only the
+  failing reply.
+
+## Compatibility
+
+Tested with Pipecat 1.18.0 on Python 3.11 and 3.13. Requires Python 3.11 or
+later and Pipecat 1.18 or later (below 2.0).
