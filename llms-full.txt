@@ -66294,7 +66294,7 @@ from pipecat_aniwaffle import AniwaffleTTSService
 | Parameter  | Type                      | Default                | Description                                                                                |
 | ---------- | ------------------------- | ---------------------- | ------------------------------------------------------------------------------------------ |
 | `model`    | `str \| None`             | `"waffle:0.1-preview"` | Waffle model ID. See [Aniwaffle models](https://aniwaffle.com/docs/models).                |
-| `voice`    | `str \| None`             | `"builtin_voice_062"`  | Voice ID from [`GET /v1/voices`](https://aniwaffle.com/docs/api-voices). Defaults to Nagi. |
+| `voice`    | `str \| None`             | `"builtin_voice_051"`  | Voice ID from [`GET /v1/voices`](https://aniwaffle.com/docs/api-voices). Defaults to Maki. |
 | `language` | `Language \| str \| None` | `None`                 | Guides Pipecat's sentence splitting. It is not sent to Aniwaffle.                          |
 
 Use a [`TTSUpdateSettingsFrame`](/pipecat/fundamentals/service-settings) to
@@ -66316,7 +66316,7 @@ from pipecat_aniwaffle import AniwaffleTTSService
 
 tts = AniwaffleTTSService(
     api_key=os.getenv("ANIWAFFLE_API_KEY"),
-    settings=AniwaffleTTSService.Settings(voice="builtin_voice_062"),
+    settings=AniwaffleTTSService.Settings(voice="builtin_voice_051"),
 )
 
 pipeline = Pipeline(
